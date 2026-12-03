@@ -1,0 +1,53 @@
+# Local Odoo 19 Community + PostgreSQL, sirf testing ke liye.
+# Guide: ODOO_TESTING_GUIDE.md
+#
+#   docker compose run --rm odoo-init   # pehli baar: database + apps + demo data
+#   docker compose up -d                # Odoo start -> http://localhost:8069
+#   docker compose down                 # band karo (data bacha rehta hai)
+#   docker compose down -v              # band karo aur saara data delete
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: odoo
+      POSTGRES_DB: postgres
+    volumes:
+      - odoo-db:/var/lib/postgresql/data
+
+  # Ek baar chalane wala step: database "odoo_test" banata hai, apps aur demo data daalta hai.
+  odoo-init:
+    image: odoo:19
+    depends_on: [db]
+    environment:
+      HOST: db
+      USER: odoo
+      PASSWORD: odoo
+    command:
+      - "-d"
+      - "odoo_test"
+      - "-i"
+      - "sale_management,purchase,stock,account,hr"
+      - "--with-demo"
+      - "--stop-after-init"
+    volumes:
+      - odoo-data:/var/lib/odoo
+    profiles: [init]
+
+  odoo:
+    image: odoo:19
+    depends_on: [db]
+    ports:
+      - "127.0.0.1:8069:8069"
+    environment:
+      HOST: db
+      USER: odoo
+      PASSWORD: odoo
+    command: ["-d", "odoo_test", "--db-filter=^odoo_test$$"]
+    volumes:
+      - odoo-data:/var/lib/odoo
+
+volumes:
+  odoo-db:
+  odoo-data:
