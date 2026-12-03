@@ -136,7 +136,7 @@ Config library ko aise diya jaata hai (script me pehle se hai):
 
 ```python
 config = {
-    "base_url": "http://localhost:8069",   # localhost par http allowed hai
+    "base_url": "http://localhost:8069",  # localhost par http allowed hai
     "database": "odoo_test",
     "auth": {"type": "bearer", "token": "<AAPKI_KEY>"},
 }

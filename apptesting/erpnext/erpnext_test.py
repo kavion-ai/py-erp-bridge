@@ -86,7 +86,7 @@ def run(name: str, test: Callable[[], None]) -> None:
 
 
 class _Hook(BaseHTTPRequestHandler):
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         RECEIVED.append((dict(self.headers.items()), body))
         self.send_response(200)
@@ -428,7 +428,8 @@ def tests(erp: ERPClient, config: dict[str, object]) -> None:
         state["file"] = str(attachment["name"])
 
     def webhook() -> None:
-        server = HTTPServer(("0.0.0.0", WEBHOOK_PORT), _Hook)
+        # ERPNext Docker container se reach karne ke liye saare interfaces par sunna zaroori hai
+        server = HTTPServer(("0.0.0.0", WEBHOOK_PORT), _Hook)  # noqa: S104
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             hook = erp.register_webhook(

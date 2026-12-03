@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import importlib.util
 import json
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -77,6 +78,8 @@ def serve():
 @pytest.mark.parametrize("provider", PROVIDERS)
 def test_provider_example_reads(provider, serve, monkeypatch, capsys):
     prefix, answer = PROVIDERS[provider]
+    for name in [n for n in os.environ if n.startswith(f"{prefix}_")]:
+        monkeypatch.delenv(name)  # e.g. TALLY_COMPANY left over from a live run
     monkeypatch.setenv(f"{prefix}_BASE_URL", serve(answer))
     monkeypatch.delenv("ERP_EXAMPLE_WRITE", raising=False)
     if provider != "tally":

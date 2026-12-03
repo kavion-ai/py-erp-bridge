@@ -1,5 +1,6 @@
 # Python
 __pycache__/
+docs/how_to_deploy/How_to_deploy.md
 *.py[cod]
 *.so
 

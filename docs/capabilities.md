@@ -26,20 +26,20 @@ could not be checked). Confirm the latter two in your system's metadata.
 
 ## Operations
 
-L list, G get, C create, U update, D delete.
+C create, U update, D delete, R read (one record by id), L list.
 
 | Entity | `dynamics365` | `erpnext` | `infor` | `netsuite` | `odoo` | `oracle_fusion` | `sage_intacct` | `sap_ecc` | `sap_s4hana` | `tally` |
 |---|---|---|---|---|---|---|---|---|---|---|
-| customers | LGCUD | LGCUD | LGCU | LGCUD | LGCUD | LGCU | LGCUD | LG | LGU | LGCU |
-| vendors | LGCUD | LGCUD | LG | LGCUD | LGCUD | LGCU | LGCUD | LG | LGU | LGCU |
-| products | LGCU | LGCUD | LG | LGCUD | LGCUD | LGCU | LGCUD | LG | LGCU | LGCU |
-| inventory | - | LG | - | - | LG | L | - | L | L | LG |
-| sales_orders | LGCUD | LGCUD | LG | LGCUD | LGCUD | LGCU | - | LGC | LGCUD | LG |
-| purchase_orders | LGCUD | LGCUD | LG | LGCUD | LGCUD | LG | - | LGC | LGCUD | LG |
-| invoices | L | LGCUD | - | LGCUD | LGCUD | LGCU | LGCUD | LG | LG | LG |
-| payments | - | LGCUD | - | LGCUD | LGCUD | LG | LG | - | - | LG |
-| employees | - | LGCUD | - | LGCUD | LGCUD | LG | LGCUD | - | - | - |
-| financial_records | LGCUD | LG | - | LGCUD | LG | LG | LGCUD | LG | L | LG |
+| customers | CUDRL | CUDRL | CURL | CUDRL | CUDRL | CURL | CUDRL | RL | URL | CURL |
+| vendors | CUDRL | CUDRL | RL | CUDRL | CUDRL | CURL | CUDRL | RL | URL | CURL |
+| products | CURL | CUDRL | RL | CUDRL | CUDRL | CURL | CUDRL | RL | CURL | CURL |
+| inventory | - | RL | - | - | RL | L | - | L | L | RL |
+| sales_orders | CUDRL | CUDRL | RL | CUDRL | CUDRL | CURL | - | CRL | CUDRL | RL |
+| purchase_orders | CUDRL | CUDRL | RL | CUDRL | CUDRL | RL | - | CRL | CUDRL | RL |
+| invoices | L | CUDRL | - | CUDRL | CUDRL | CURL | CUDRL | RL | RL | RL |
+| payments | - | CUDRL | - | CUDRL | CUDRL | RL | RL | - | - | RL |
+| employees | - | CUDRL | - | CUDRL | CUDRL | RL | CUDRL | - | - | - |
+| financial_records | CUDRL | RL | - | CUDRL | RL | RL | CUDRL | RL | L | RL |
 
 ## Microsoft Dynamics 365 Finance & Operations (`dynamics365`)
 

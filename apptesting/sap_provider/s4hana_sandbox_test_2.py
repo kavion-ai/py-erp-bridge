@@ -87,7 +87,9 @@ def tests(erp: ERPClient, config: dict[str, object]) -> None:
             filters={"CompanyCode": "1010", "LedgerFiscalYear": "2024"}, limit=3
         )
         for rec in rows:
-            print(rec.account_id, rec.amount, rec.currency, "| period:", rec.raw.get("FiscalPeriod"))
+            print(
+                rec.account_id, rec.amount, rec.currency, "| period:", rec.raw.get("FiscalPeriod")
+            )
         check(len(rows) > 0, "koi journal entry item nahi mila")
 
     # ---------- B. Query features ----------

@@ -9,11 +9,11 @@ from py_erp_bridge.client import CANONICAL_MODELS
 
 TARGET = Path(__file__).parent.parent / "docs" / "capabilities.md"
 LETTERS = {
-    Operation.LIST: "L",
-    Operation.GET: "G",
     Operation.CREATE: "C",
     Operation.UPDATE: "U",
     Operation.DELETE: "D",
+    Operation.GET: "R",
+    Operation.LIST: "L",
 }
 
 
@@ -53,7 +53,7 @@ def render() -> str:
         "",
         "## Operations",
         "",
-        "L list, G get, C create, U update, D delete.",
+        "C create, U update, D delete, R read (one record by id), L list.",
         "",
         "| Entity | " + " | ".join(f"`{c.info.name}`" for c in infos) + " |",
         "|---" * (len(infos) + 1) + "|",

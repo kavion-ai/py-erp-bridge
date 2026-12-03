@@ -39,20 +39,20 @@ whichever ERP is behind them.
 
 ### Operations
 
-L list, G get, C create, U update, D delete, - not mapped. Full detail: [capabilities](docs/capabilities.md).
+C create, U update, D delete, R read (one record by id), L list, - not mapped. Full detail: [capabilities](docs/capabilities.md).
 
 | Entity | S/4 | ECC | Fusion | NetSuite | D365 | Odoo | ERPNext | Tally | Infor | Intacct |
 |---|---|---|---|---|---|---|---|---|---|---|
-| customers | LGU | LG | LGCU | LGCUD | LGCUD | LGCUD | LGCUD | LGCU | LGCU | LGCUD |
-| vendors | LGU | LG | LGCU | LGCUD | LGCUD | LGCUD | LGCUD | LGCU | LG | LGCUD |
-| products | LGCU | LG | LGCU | LGCUD | LGCU | LGCUD | LGCUD | LGCU | LG | LGCUD |
-| inventory | L | L | L | - | - | LG | LG | LG | - | - |
-| sales_orders | LGCUD | LGC | LGCU | LGCUD | LGCUD | LGCUD | LGCUD | LG | LG | - |
-| purchase_orders | LGCUD | LGC | LG | LGCUD | LGCUD | LGCUD | LGCUD | LG | LG | - |
-| invoices | LG | LG | LGCU | LGCUD | L | LGCUD | LGCUD | LG | - | LGCUD |
-| payments | - | - | LG | LGCUD | - | LGCUD | LGCUD | LG | - | LG |
-| employees | - | - | LG | LGCUD | - | LGCUD | LGCUD | - | - | LGCUD |
-| financial_records | LG | LG | LG | LGCUD | LGCUD | LG | LG | LG | - | LGCUD |
+| customers | URL | RL | CURL | CUDRL | CUDRL | CUDRL | CUDRL | CURL | CURL | CUDRL |
+| vendors | URL | RL | CURL | CUDRL | CUDRL | CUDRL | CUDRL | CURL | RL | CUDRL |
+| products | CURL | RL | CURL | CUDRL | CURL | CUDRL | CUDRL | CURL | RL | CUDRL |
+| inventory | L | L | L | - | - | RL | RL | RL | - | - |
+| sales_orders | CUDRL | CRL | CURL | CUDRL | CUDRL | CUDRL | CUDRL | RL | RL | - |
+| purchase_orders | CUDRL | CRL | RL | CUDRL | CUDRL | CUDRL | CUDRL | RL | RL | - |
+| invoices | RL | RL | CURL | CUDRL | L | CUDRL | CUDRL | RL | - | CUDRL |
+| payments | - | - | RL | CUDRL | - | CUDRL | CUDRL | RL | - | RL |
+| employees | - | - | RL | CUDRL | - | CUDRL | CUDRL | - | - | CUDRL |
+| financial_records | L | RL | RL | CUDRL | CUDRL | RL | RL | RL | - | CUDRL |
 
 ## Architecture
 
