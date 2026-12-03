@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from helpers import MockServer, config, ok
-from py_erp_bridge import AsyncERPClient
+from py_erp_bridge import AsyncERPClient, EntitySpec
 from py_erp_bridge.exceptions import (
     BusinessRuleError,
     PayloadValidationError,
@@ -125,21 +125,46 @@ async def test_s4_follows_next_link_on_own_origin():
 
 
 async def test_s4_composite_key():
-    server = MockServer(ok({"d": {"Ledger": "0L"}}))
-    key = {
-        "Ledger": "0L",
-        "CompanyCode": "1010",
-        "FiscalYear": "2024",
-        "AccountingDocument": "1",
-        "LedgerGLLineItem": "000001",
-    }
+    server = MockServer(ok({"d": {"CompanyCode": "1010"}}))
+    spec = EntitySpec(
+        path="API_OPLACCTGDOCITEMCUBE_SRV/A_OperationalAcctgDocItemCube",
+        key_fields=("CompanyCode", "FiscalYear", "AccountingDocument"),
+    )
+    key = {"CompanyCode": "1010", "FiscalYear": "2024", "AccountingDocument": "1"}
     async with s4(server) as erp:
-        await erp.financial_records.get(key)
+        items = erp.entity("document_items", spec=spec)
+        await items.get(key)
         with pytest.raises(PayloadValidationError):
-            await erp.financial_records.get("0L/1010")
+            await items.get("1010/2024")
         with pytest.raises(PayloadValidationError):
-            await erp.financial_records.get({"Ledger": "0L"})
-    assert "(Ledger='0L',CompanyCode='1010'" in server.last.url.path
+            await items.get({"CompanyCode": "1010"})
+    assert "(CompanyCode='1010',FiscalYear='2024',AccountingDocument='1')" in server.last.url.path
+
+
+async def test_s4_journal_items_are_an_unsorted_analytical_query():
+    item = {
+        "ID": ".1~0C.3~0L.4~2024.7~1010",
+        "GLAccount": "12305100",
+        "AmountInCompanyCodeCurrency": "2095.69",
+        "CompanyCodeCurrency": "EUR",
+    }
+    server = MockServer(ok({"d": {"results": [item]}}))
+    async with s4(server) as erp:
+        [record] = await erp.financial_records.get_all(
+            filters={"CompanyCode": "1010", "LedgerFiscalYear": "2024"}, limit=5
+        )
+        with pytest.raises(UnsupportedOperationError):
+            await erp.financial_records.get(item["ID"])
+    params = server.last.url.params
+    assert server.last.url.path.endswith("API_JOURNALENTRYITEMBASIC_SRV/A_JournalEntryItemBasic")
+    assert "$orderby" not in params  # ID is neither sortable nor filterable
+    assert params["$filter"] == "CompanyCode eq '1010' and LedgerFiscalYear eq '2024'"
+    assert record.id == item["ID"]
+    assert (record.account_id, str(record.amount), record.currency) == (
+        "12305100",
+        "2095.69",
+        "EUR",
+    )
 
 
 async def test_s4_customers_cannot_be_created_directly():

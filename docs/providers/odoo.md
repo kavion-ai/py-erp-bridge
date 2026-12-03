@@ -1,6 +1,7 @@
 # Odoo
 
-Provider name: `odoo`. Status: tested against mocks only, **not against a live system**.
+Provider name: `odoo`. Status: tested against mocks, and once against a local Odoo 19 Community
+instance with demo data ([status](../status.md)); not against Odoo Online or a production database.
 Entities, fields, evidence and limitations: [capabilities](../capabilities.md). Runnable code:
 [`examples/odoo.py`](../../examples/odoo.py).
 

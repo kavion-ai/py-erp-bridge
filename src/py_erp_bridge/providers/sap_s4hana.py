@@ -189,23 +189,24 @@ class SapS4HanaAdapter(ODataAdapter):
             ),
             modified_field="LastChangeDateTime",
         ),
+        # Per the service's $metadata on SAP's API sandbox (sandbox.api.sap.com, read
+        # 2026-12-02): an analytical query whose only key is a generated ``ID`` that is
+        # neither sortable nor filterable and changes with $select. Amounts are aggregated
+        # over the selected dimensions; there is no document number or posting date.
         "financial_records": EntitySpec(
             path="API_JOURNALENTRYITEMBASIC_SRV/A_JournalEntryItemBasic",
-            key_fields=(
-                "Ledger",
-                "CompanyCode",
-                "FiscalYear",
-                "AccountingDocument",
-                "LedgerGLLineItem",
-            ),
-            operations=READ,
+            key_fields=("ID",),
+            operations=frozenset({Operation.LIST}),
             fields=mapped(
-                ("number", "AccountingDocument"),
                 ("account_id", "GLAccount"),
-                ("posting_date", "PostingDate", "odata_v2_date"),
                 ("amount", "AmountInCompanyCodeCurrency", "decimal"),
                 ("currency", "CompanyCodeCurrency"),
-                ("description", "DocumentItemText"),
+            ),
+            extra={"default_sort": "false"},
+            evidence=Evidence.OFFICIAL_DOCS,
+            notes=(
+                "analytical query: amounts are aggregated by the selected dimensions; filter "
+                "by provider fields such as CompanyCode and LedgerFiscalYear"
             ),
         ),
     }

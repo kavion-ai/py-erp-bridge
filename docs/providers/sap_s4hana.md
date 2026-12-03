@@ -11,6 +11,13 @@ scenarios SAP_COM_0008 (Business Partner) and SAP_COM_0109 (Sales Order). SAP Bu
 Accelerator Hub could not be read (it needs JavaScript), so service names, entity sets and
 fields are unconfirmed except `API_SALES_ORDER_SRV/A_SalesOrder` (third-party sources).
 
+Run read-only against SAP's API sandbox on 2026-12-02 ([status](../status.md)): the read paths of
+customers, vendors, products, sales and purchase orders, billing documents and material stock worked.
+`API_JOURNALENTRYITEMBASIC_SRV/A_JournalEntryItemBasic` turned out to be an analytical query keyed by a
+generated `ID`, so `financial_records` can only be listed and returns aggregated amounts. Filter it
+by provider fields such as `CompanyCode` and `LedgerFiscalYear`; the sandbox answers an unfiltered
+query with HTTP 500.
+
 Menu paths below can differ between releases; the vendor's documentation is authoritative.
 
 ## Enable API access and create the integration

@@ -37,7 +37,7 @@ L list, G get, C create, U update, D delete.
 | invoices | L | LGCUD | - | LGCUD | LGCUD | LGCU | LGCUD | LG | LG | LG |
 | payments | - | LGCUD | - | LGCUD | LGCUD | LG | LG | - | - | LG |
 | employees | - | LGCUD | - | LGCUD | LGCUD | LG | LGCUD | - | - | - |
-| financial_records | LGCUD | LG | - | LGCUD | LG | LG | LGCUD | LG | LG | LG |
+| financial_records | LGCUD | LG | - | LGCUD | LG | LG | LGCUD | LG | L | LG |
 
 ## Microsoft Dynamics 365 Finance & Operations (`dynamics365`)
 
@@ -282,7 +282,7 @@ Provider operations for `execute()`: `create_atomic`, `soap`.
 | sales_orders | `API_SALES_ORDER_SRV/A_SalesOrder` | `SalesOrder` | number*, customer_id, order_date, currency, status*, total*, modified_at* + items | secondary | create needs SalesOrderType and sales area via provider_fields |
 | purchase_orders | `API_PURCHASEORDER_PROCESS_SRV/A_PurchaseOrder` | `PurchaseOrder` | number*, vendor_id, order_date, currency, modified_at* + items | unconfirmed |  |
 | invoices | `API_BILLING_DOCUMENT_SRV/A_BillingDocument` | `BillingDocument` | number*, customer_id*, invoice_date*, currency*, total*, status*, modified_at* | unconfirmed |  |
-| financial_records | `API_JOURNALENTRYITEMBASIC_SRV/A_JournalEntryItemBasic` | `Ledger, CompanyCode, FiscalYear, AccountingDocument, LedgerGLLineItem` | number*, account_id*, posting_date*, amount*, currency*, description* | unconfirmed |  |
+| financial_records | `API_JOURNALENTRYITEMBASIC_SRV/A_JournalEntryItemBasic` | `ID` | account_id*, amount*, currency* | official_docs | analytical query: amounts are aggregated by the selected dimensions; filter by provider fields such as CompanyCode and LedgerFiscalYear |
 
 `*` read-only or not updatable.
 
