@@ -11,6 +11,8 @@ from py_erp_bridge import AsyncERPClient
 from py_erp_bridge.exceptions import (
     BusinessRuleError,
     ConfigurationError,
+    ConflictError,
+    MappingError,
     NotFoundError,
     PayloadValidationError,
     UnsupportedOperationError,
@@ -83,17 +85,86 @@ async def test_tally_vouchers_and_quantities():
 
 
 async def test_tally_create_and_update():
-    server = MockServer(imported(CREATED=1, ERRORS=0), imported(ALTERED=1), collection(LEDGERS))
+    server = MockServer(
+        collection(LEDGERS),
+        imported(CREATED=1, ERRORS=0),
+        collection(LEDGERS),
+        imported(ALTERED=1),
+        collection(LEDGERS),  # read back after the alter
+    )
     async with tally(server) as erp:
-        created = await erp.customers.create({"name": "A & B", "email": "x@y.test"})
-        assert created.id == "A & B"
-        ledger = xmllib.parse(server.last.content.decode()).find(".//LEDGER")
-        assert ledger.attrib == {"NAME": "A & B", "ACTION": "Create"}
+        created = await erp.customers.create({"name": "New Co", "email": "x@y.test"})
+        assert created.id == "New Co"
+        # The name is looked up among all ledgers, not only Sundry Debtors.
+        lookup = xmllib.parse(server.requests[0].content.decode()).find(".//COLLECTION")
+        assert lookup.findtext("TYPE") == "Ledger"
+        assert lookup.find("CHILDOF") is None
+        ledger = xmllib.parse(server.requests[1].content.decode()).find(".//LEDGER")
+        assert ledger.attrib == {"NAME": "New Co", "ACTION": "Create"}
         assert ledger.findtext("PARENT") == "Sundry Debtors"
         await erp.customers.update("A & B", {"email": "n@y.test"})
-        assert b'ACTION="Alter"' in server.requests[1].content
+        assert b'ACTION="Alter"' in server.requests[3].content
         with pytest.raises(UnsupportedOperationError, match="renaming"):
             await erp.customers.update("A & B", {"name": "C"})
+    assert len(server.requests) == 5
+
+
+async def test_tally_create_never_alters_an_existing_master():
+    # Tally's import alters a master that already exists (seen in a live TallyPrime run).
+    server = MockServer(collection(LEDGERS), collection(LEDGERS), imported(CREATED=0, ALTERED=1))
+    async with tally(server) as erp:
+        with pytest.raises(ConflictError, match="already exists"):
+            await erp.customers.create({"name": "a & b"})
+        assert len(server.requests) == 1
+        with pytest.raises(BusinessRuleError, match="existing master was altered"):
+            await erp.customers.create({"name": "Raced"})
+
+
+async def test_tally_update_of_a_missing_master_is_refused():
+    # An alter of an unknown name makes Tally try to create it.
+    server = MockServer(collection(LEDGERS))
+    async with tally(server) as erp:
+        with pytest.raises(NotFoundError):
+            await erp.customers.update("Ghost", {"email": "g@x.test"})
+    assert len(server.requests) == 1
+
+
+async def test_tally_address_fields_are_read_only():
+    # Tally ignores PINCODE/LEDSTATENAME/COUNTRYNAME on import; they come from mailing details.
+    ledger = (
+        '<LEDGER NAME="A"><PINCODE>411001</PINCODE><LEDSTATENAME>Maharashtra</LEDSTATENAME>'
+        "<COUNTRYNAME>India</COUNTRYNAME></LEDGER>"
+    )
+    server = MockServer(collection(ledger))
+    async with tally(server) as erp:
+        got = await erp.customers.get("A")
+        assert (got.postal_code, got.region, got.country) == ("411001", "Maharashtra", "India")
+        for field in ("postal_code", "region", "country"):
+            with pytest.raises(MappingError, match="read-only"):
+                await erp.customers.create({"name": "B", field: "x"})
+    assert len(server.requests) == 1
+
+
+async def test_tally_unknown_company_is_an_error_not_an_empty_list():
+    companies = '<COMPANY NAME="Other Co"><NAME>Other Co</NAME></COMPANY>'
+    server = MockServer(collection(""), collection(companies))
+    async with tally(server) as erp:
+        with pytest.raises(ConfigurationError, match=r"'Acme & Co' is not open.*Other Co"):
+            await erp.customers.get_all()
+    check = xmllib.parse(server.last.content.decode())
+    assert check.findtext(".//COLLECTION/TYPE") == "Company"
+    assert check.find(".//SVCURRENTCOMPANY") is None
+
+    open_company = '<COMPANY NAME="Acme &amp; Co"><NAME>Acme &amp; Co</NAME></COMPANY>'
+    server = MockServer(collection(""), collection(open_company), collection(open_company))
+    async with tally(server) as erp:
+        assert await erp.customers.get_all() == []
+        assert (await erp.test_connection()).healthy
+    server = MockServer(collection(companies))
+    async with tally(server) as erp:
+        status = await erp.test_connection()
+        assert not status.healthy
+        assert "not open" in status.detail
 
 
 @pytest.mark.parametrize(
@@ -112,7 +183,7 @@ async def test_tally_create_and_update():
     ],
 )
 async def test_tally_failures_inside_http_200(response):
-    async with tally(MockServer(response)) as erp:
+    async with tally(MockServer(collection(LEDGERS), response)) as erp:
         with pytest.raises(BusinessRuleError):
             await erp.customers.create({"name": "x"})
 
@@ -142,11 +213,11 @@ async def test_tally_voucher_import():
 
 
 async def test_tally_import_is_not_retried():
-    server = MockServer(httpx.Response(503))
+    server = MockServer(collection(LEDGERS), httpx.Response(503))
     async with tally(server) as erp:
         with pytest.raises(Exception, match="503"):
             await erp.customers.create({"name": "x"})
-    assert len(server.requests) == 1
+    assert len(server.requests) == 2
 
 
 # -- SAP ECC ----------------------------------------------------------------

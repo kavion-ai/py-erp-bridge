@@ -24,6 +24,8 @@ from py_erp_bridge.core.transforms import Transform, register_transform
 from py_erp_bridge.exceptions import (
     APIError,
     BusinessRuleError,
+    ConfigurationError,
+    ConflictError,
     NotFoundError,
     PayloadValidationError,
     UnsupportedOperationError,
@@ -43,13 +45,19 @@ def _quantity(value: JsonValue) -> JsonValue:
 
 register_transform("tally_quantity", Transform(_quantity))
 
+# PINCODE, LEDSTATENAME and COUNTRYNAME are computed from LEDMAILINGDETAILS.LIST. Tally
+# ignores them on import, and an alter that sends the list replaces it, so they are read-only.
 _PARTY = mapped(
     ("name", "NAME"),
     ("email", "EMAIL"),
     ("phone", "LEDGERPHONE"),
-    ("region", "LEDSTATENAME"),
-    ("postal_code", "PINCODE"),
-    ("country", "COUNTRYNAME"),
+    ("region", "~LEDSTATENAME"),
+    ("postal_code", "~PINCODE"),
+    ("country", "~COUNTRYNAME"),
+)
+_ADDRESS_NOTE = (
+    "region, postal_code and country are read-only; write LEDMAILINGDETAILS.LIST "
+    "(with APPLICABLEFROM) through provider_fields, which replaces the whole list"
 )
 
 
@@ -83,6 +91,8 @@ class TallyAdapter(ERPAdapter):
             "No server paging: every list reads the whole collection, filters run locally.",
             "Vouchers are written with execute('import_voucher').",
             "Deletion of masters is not implemented (not documented in the pages reviewed).",
+            "Creating a master checks first that its name is free, because Tally's import "
+            "alters an existing master instead of failing.",
             "No webhooks.",
         ),
     )
@@ -94,6 +104,7 @@ class TallyAdapter(ERPAdapter):
             fields=_PARTY,
             create_defaults={"PARENT": "Sundry Debtors"},
             extra={"child_of": "Sundry Debtors"},
+            notes=_ADDRESS_NOTE,
             evidence=Evidence.OFFICIAL_DOCS,
         ),
         "vendors": EntitySpec(
@@ -103,6 +114,7 @@ class TallyAdapter(ERPAdapter):
             fields=_PARTY,
             create_defaults={"PARENT": "Sundry Creditors"},
             extra={"child_of": "Sundry Creditors"},
+            notes=_ADDRESS_NOTE,
             evidence=Evidence.OFFICIAL_DOCS,
         ),
         "products": EntitySpec(
@@ -186,8 +198,8 @@ class TallyAdapter(ERPAdapter):
 
     # -- envelopes ------------------------------------------------------------
 
-    def _static(self, **values: str) -> str:
-        if self.config.company:
+    def _static(self, *, company: bool = True, **values: str) -> str:
+        if company and self.config.company:
             values["SVCURRENTCOMPANY"] = self.config.company
         return xml.element("STATICVARIABLES", "".join(xml.tag(k, v) for k, v in values.items()))
 
@@ -216,7 +228,12 @@ class TallyAdapter(ERPAdapter):
         return root
 
     async def _collection(
-        self, spec: EntitySpec, fields: list[str], params: Mapping[str, str]
+        self,
+        spec: EntitySpec,
+        fields: list[str],
+        params: Mapping[str, str],
+        *,
+        company: bool = True,
     ) -> list[JsonObject]:
         static = {"SVEXPORTFORMAT": "$$SysName:XML"}
         for name, variable in (("from_date", "SVFROMDATE"), ("to_date", "SVTODATE")):
@@ -241,7 +258,7 @@ class TallyAdapter(ERPAdapter):
                 xml.tag("ID", name),
             ]
         )
-        description = self._static(**static) + xml.element(
+        description = self._static(company=company, **static) + xml.element(
             "TDL", xml.element("TDLMESSAGE", collection)
         )
         body = xml.element("DESC", description)
@@ -252,7 +269,31 @@ class TallyAdapter(ERPAdapter):
         node = root.find(".//COLLECTION")
         if node is None:
             raise APIError("tally: response has no collection", provider=self.info.name)
-        return [self._record(child) for child in node]
+        records = [self._record(child) for child in node]
+        if not records and company:
+            # Tally answers an unknown SVCURRENTCOMPANY with an empty collection.
+            await self._check_company()
+        return records
+
+    async def _check_company(self) -> None:
+        if not self.config.company:
+            return
+        spec = EntitySpec(path="Company", key_fields=("NAME",))
+        loaded = [
+            text(c.get("NAME")) for c in await self._collection(spec, ["NAME"], {}, company=False)
+        ]
+        if self.config.company not in loaded:
+            raise ConfigurationError(
+                f"tally: company '{self.config.company}' is not open in TallyPrime "
+                f"(open: {', '.join(loaded) or 'none'})"
+            )
+
+    async def _exists(self, spec: EntitySpec, name: str) -> bool:
+        """Whether any master of this type has the name, whatever its group."""
+        records = await self._collection(
+            EntitySpec(path=spec.path, key_fields=("NAME",)), ["NAME"], {}
+        )
+        return name.casefold() in {text(r.get("NAME")).casefold() for r in records}
 
     @staticmethod
     def _record(node: Element) -> JsonObject:
@@ -344,12 +385,16 @@ class TallyAdapter(ERPAdapter):
         name = text(payload.get("NAME"))
         if not name:
             raise PayloadValidationError("tally masters need a name")
-        message = xml.element(
-            self._tag(spec), self._encode(payload), {"NAME": name, "ACTION": "Create"}
-        )
+        tag = self._tag(spec)
+        if await self._exists(spec, name):
+            raise ConflictError(
+                f"tally: {spec.path} '{name}' already exists", provider=self.info.name
+            )
+        message = xml.element(tag, self._encode(payload), {"NAME": name, "ACTION": "Create"})
         root = await self._import("All Masters", message)
-        if self._count(root, "CREATED") + self._count(root, "ALTERED") == 0:
-            raise BusinessRuleError("tally: nothing was created", provider=self.info.name)
+        if self._count(root, "CREATED") == 0:
+            altered = " (an existing master was altered)" if self._count(root, "ALTERED") else ""
+            raise BusinessRuleError(f"tally: nothing was created{altered}", provider=self.info.name)
         return dict(payload)
 
     async def update(
@@ -361,17 +406,21 @@ class TallyAdapter(ERPAdapter):
         name = self.key_values(spec, key)[spec.key_fields[0]]
         if text(payload.get("NAME", name)) != name:
             raise self.unsupported("renaming masters")
-        message = xml.element(
-            self._tag(spec), self._encode(payload), {"NAME": name, "ACTION": "Alter"}
-        )
+        tag = self._tag(spec)
+        # An alter of a missing name makes Tally try to create the master.
+        if not await self._exists(spec, name):
+            raise NotFoundError(f"tally: {spec.path} not found", provider=self.info.name)
+        message = xml.element(tag, self._encode(payload), {"NAME": name, "ACTION": "Alter"})
         root = await self._import("All Masters", message)
         if self._count(root, "ALTERED") == 0:
             raise BusinessRuleError("tally: nothing was altered", provider=self.info.name)
         return None
 
     async def health_check(self) -> None:
-        """Export the list of companies."""
-        await self._collection(EntitySpec(path="Company", key_fields=("NAME",)), ["NAME"], {})
+        """Export the list of companies and check the configured one is open."""
+        await self._check_company()
+        if not self.config.company:
+            await self._collection(EntitySpec(path="Company", key_fields=("NAME",)), ["NAME"], {})
 
     @operation
     async def import_voucher(

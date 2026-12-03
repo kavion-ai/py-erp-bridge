@@ -85,8 +85,50 @@ async def test_erpnext_submit_upload_and_webhook():
         )
         assert server.body()["webhook_doctype"] == "Customer"
         assert server.body()["enable_security"] == 1
+        # Webhook is named by prompt on ERPNext 16, so the name is sent.
+        assert server.body()["name"].startswith("Customer-on_update-")
         with pytest.raises(ConfigurationError):
             await erp.execute("submit", entity="nope", key="1")
+
+
+async def test_erpnext_contact_fields_are_written_on_create_only():
+    server = MockServer(ok({"data": {"name": "C"}}), ok({"data": {"name": "C"}}))
+    async with client("erpnext", server) as erp:
+        await erp.customers.create({"name": "C", "email": "a@b.test", "phone": "1"})
+        assert server.body() == {"customer_name": "C", "email_id": "a@b.test", "mobile_no": "1"}
+        with pytest.raises(UnsupportedOperationError, match="mobile_no"):
+            await erp.customers.update("C", {"phone": "2"})
+        with pytest.raises(UnsupportedOperationError, match="email_id"):
+            await erp.vendors.update("V", {"email": "c@d.test"})
+        await erp.customers.update("C", {"tax_id": "T"})
+    assert len(server.requests) == 2
+    assert server.last.method == "PUT"
+    assert server.body() == {"tax_id": "T"}
+
+
+async def test_erpnext_aware_datetimes_need_the_site_time_zone():
+    since = datetime(2026, 12, 3, 5, 0, tzinfo=UTC)
+    async with client("erpnext", MockServer()) as erp:
+        with pytest.raises(UnsupportedOperationError, match="time_zone"):
+            await erp.customers.get_all(filters={"modified_at__ge": since})
+
+    row = {"name": "C", "customer_name": "C", "modified": "2026-12-03 10:48:34.551537"}
+    server = MockServer(ok({"data": [row]}), ok({"data": dict(row)}))
+    async with client("erpnext", server, time_zone="America/New_York") as erp:
+        [customer] = await erp.customers.get_all(
+            filters={"modified_at__ge": since, "name": datetime(2026, 1, 1, 9, 30)}
+        )
+        assert json.loads(server.last.url.params["filters"]) == [
+            ["modified", ">=", "2026-12-03 00:00:00.000000"],  # UTC-5 in December
+            ["customer_name", "=", "2026-01-01 09:30:00.000000"],  # naive: already site time
+        ]
+        assert customer.modified_at == datetime(2026, 12, 3, 15, 48, 34, 551537, tzinfo=UTC)
+        assert (await erp.customers.get("C")).raw["modified"] == "2026-12-03T10:48:34.551537-05:00"
+
+
+def test_erpnext_time_zone_is_validated():
+    with pytest.raises(ConfigurationError, match="Mars/Base"):
+        AsyncERPClient("erpnext", config("erpnext", time_zone="Mars/Base"))
 
 
 async def test_erpnext_errors():

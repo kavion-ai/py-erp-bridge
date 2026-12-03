@@ -258,8 +258,8 @@ async def test_write_sends_only_set_fields_plus_provider_fields():
     async with erpnext(server) as erp:
         await erp.customers.create({"name": "Acme", "provider_fields": {"customer_group": "All"}})
         assert server.body() == {"customer_name": "Acme", "customer_group": "All"}
-        await erp.customers.update("C", Customer(email=None))
-        assert server.body() == {"email_id": None}
+        await erp.customers.update("C", Customer(tax_id=None))
+        assert server.body() == {"tax_id": None}
 
 
 async def test_write_rejects_what_it_cannot_express():
@@ -458,14 +458,15 @@ async def test_incremental_sync_advances_watermark():
     async def handle(record):
         seen.append(record.id)
 
-    async with erpnext(server) as erp:
+    async with erpnext(server, time_zone="Asia/Kolkata") as erp:
         sync = IncrementalSync(erp.customers, store, overlap=timedelta(minutes=5))
         report = await sync.run(handle)
         assert report.processed == 2
-        assert store.values["customers"] == datetime(2024, 1, 1, 11, tzinfo=UTC)
+        # 11:00 site time (UTC+05:30)
+        assert store.values["customers"] == datetime(2024, 1, 1, 5, 30, tzinfo=UTC)
         await sync.run(handle)
     assert json.loads(server.last.url.params["filters"]) == [
-        ["modified", ">=", "2024-01-01 10:55:00"]
+        ["modified", ">=", "2024-01-01 10:55:00.000000"]
     ]
     assert server.last.url.params["order_by"] == "modified asc"
     assert seen == ["a", "b"]

@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Mapping
 from datetime import date, datetime
+from functools import cached_property
 from typing import ClassVar
 from urllib.parse import quote
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
+from pydantic import field_validator
 
 from py_erp_bridge.config.settings import ProviderConfig
 from py_erp_bridge.core.adapter import (
@@ -21,6 +25,7 @@ from py_erp_bridge.core.capabilities import (
     CRUD,
     READ,
     EntitySpec,
+    Evidence,
     LineMap,
     Protocol,
     ProviderInfo,
@@ -64,17 +69,41 @@ _LINES = LineMap(
     read_path="items",
 )
 _MODIFIED = ("modified_at", "~modified")
+#: Read-only fields fetched from the primary Contact; ERPNext uses them only on insert.
+_CONTACT_FIELDS = {
+    "Customer": {"email_id", "mobile_no"},
+    "Supplier": {"email_id", "mobile_no"},
+}
 _LIST_NOTE = "lists do not include items; get() does"
+_CONTACT_NOTE = "email and phone come from the primary Contact and are written on create only"
+#: Standard Frappe timestamps, stored in the site's time zone without an offset.
+_TIMESTAMPS = ("modified", "creation")
 
 
 class ERPNextConfig(ProviderConfig):
     """``base_url`` is the site URL."""
+
+    #: The site's time zone (System Settings > Time Zone), an IANA name such as
+    #: ``Asia/Kolkata``. Needed to filter on timezone-aware datetimes (incremental sync);
+    #: ``modified`` and ``creation`` are then returned with the site's offset.
+    time_zone: str | None = None
+
+    @field_validator("time_zone")
+    @classmethod
+    def _known_zone(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                ZoneInfo(value)
+            except (ZoneInfoNotFoundError, ValueError) as exc:
+                raise ValueError(f"unknown time zone '{value}'") from exc
+        return value
 
 
 class ERPNextAdapter(ERPAdapter):
     """ERPNext. Entity paths are DocType names."""
 
     config_model = ERPNextConfig
+    config: ERPNextConfig
     info = ProviderInfo(
         name="erpnext",
         title="ERPNext",
@@ -91,7 +120,8 @@ class ERPNextAdapter(ERPAdapter):
         limitations=(
             "List responses omit child tables (items).",
             "Submitted documents must be cancelled before they can be deleted.",
-            "Modification timestamps are in the site's time zone, without an offset.",
+            "Timestamps are in the site's time zone; set time_zone to filter on aware "
+            "datetimes (incremental sync).",
         ),
     )
     default_entities: ClassVar[Mapping[str, EntitySpec]] = {
@@ -107,6 +137,8 @@ class ERPNextAdapter(ERPAdapter):
                 _MODIFIED,
             ),
             modified_field="modified",
+            evidence=Evidence.OFFICIAL_DOCS,
+            notes=_CONTACT_NOTE,
         ),
         "vendors": EntitySpec(
             path="Supplier",
@@ -121,6 +153,8 @@ class ERPNextAdapter(ERPAdapter):
                 _MODIFIED,
             ),
             modified_field="modified",
+            evidence=Evidence.OFFICIAL_DOCS,
+            notes=_CONTACT_NOTE,
         ),
         "products": EntitySpec(
             path="Item",
@@ -135,6 +169,7 @@ class ERPNextAdapter(ERPAdapter):
                 _MODIFIED,
             ),
             modified_field="modified",
+            evidence=Evidence.OFFICIAL_DOCS,
         ),
         "inventory": EntitySpec(
             path="Bin",
@@ -148,6 +183,7 @@ class ERPNextAdapter(ERPAdapter):
                 _MODIFIED,
             ),
             modified_field="modified",
+            evidence=Evidence.OFFICIAL_DOCS,
             notes="stock changes through Stock Entry documents",
         ),
         "sales_orders": EntitySpec(
@@ -164,6 +200,7 @@ class ERPNextAdapter(ERPAdapter):
             ),
             lines=_LINES,
             modified_field="modified",
+            evidence=Evidence.OFFICIAL_DOCS,
             notes=_LIST_NOTE,
         ),
         "purchase_orders": EntitySpec(
@@ -180,6 +217,7 @@ class ERPNextAdapter(ERPAdapter):
             ),
             lines=_LINES,
             modified_field="modified",
+            evidence=Evidence.OFFICIAL_DOCS,
             notes=_LIST_NOTE,
         ),
         "invoices": EntitySpec(
@@ -198,6 +236,7 @@ class ERPNextAdapter(ERPAdapter):
             ),
             lines=_LINES,
             modified_field="modified",
+            evidence=Evidence.OFFICIAL_DOCS,
             notes=_LIST_NOTE,
         ),
         "payments": EntitySpec(
@@ -214,6 +253,7 @@ class ERPNextAdapter(ERPAdapter):
                 _MODIFIED,
             ),
             modified_field="modified",
+            evidence=Evidence.OFFICIAL_DOCS,
             notes="create needs payment_type, party_type and accounts via provider_fields",
         ),
         "employees": EntitySpec(
@@ -230,6 +270,7 @@ class ERPNextAdapter(ERPAdapter):
                 _MODIFIED,
             ),
             modified_field="modified",
+            evidence=Evidence.OFFICIAL_DOCS,
         ),
         "financial_records": EntitySpec(
             path="GL Entry",
@@ -246,6 +287,7 @@ class ERPNextAdapter(ERPAdapter):
                 _MODIFIED,
             ),
             modified_field="modified",
+            evidence=Evidence.OFFICIAL_DOCS,
             notes="write Journal Entry documents through a custom entity",
         ),
     }
@@ -258,11 +300,32 @@ class ERPNextAdapter(ERPAdapter):
         name = self.key_values(spec, key)[spec.key_fields[0]]
         return f"{self._path(spec)}/{quote(name, safe='')}"
 
-    @staticmethod
-    def _literal(value: Scalar) -> JsonValue:
+    @cached_property
+    def _zone(self) -> ZoneInfo | None:
+        return ZoneInfo(self.config.time_zone) if self.config.time_zone else None
+
+    def _literal(self, value: Scalar) -> JsonValue:
         if isinstance(value, datetime):
-            return value.strftime("%Y-%m-%d %H:%M:%S")
+            if value.tzinfo is not None:
+                if self._zone is None:
+                    raise self.unsupported(
+                        "timezone-aware datetimes in filters without the time_zone setting"
+                    )
+                value = value.astimezone(self._zone).replace(tzinfo=None)
+            return value.strftime("%Y-%m-%d %H:%M:%S.%f")
         return value.isoformat() if isinstance(value, date) else to_json(value)
+
+    def _localize(self, record: JsonObject) -> JsonObject:
+        """Attach the site's offset to the standard timestamps."""
+        if self._zone is None:
+            return record
+        for field in _TIMESTAMPS:
+            value = record.get(field)
+            if isinstance(value, str) and value:
+                moment = datetime.fromisoformat(value)
+                if moment.tzinfo is None:
+                    record[field] = moment.replace(tzinfo=self._zone).isoformat()
+        return record
 
     def _filter(self, item: Filter) -> JsonValue:
         value: JsonValue
@@ -294,14 +357,16 @@ class ERPNextAdapter(ERPAdapter):
         response = await self.http.request(
             "GET", self._path(spec), params={**params, **query.params}
         )
-        records = self.record_list(self.json_object(response).get("data"))
+        records = [
+            self._localize(r) for r in self.record_list(self.json_object(response).get("data"))
+        ]
         more = len(records) >= size
         return RawPage(records=records, next_cursor=str(start + len(records)) if more else None)
 
     async def get(self, spec: EntitySpec, key: RecordKey) -> JsonObject:
         """Fetch a document with child tables."""
         response = await self.http.request("GET", self._record_path(spec, key))
-        return as_object(self.json_object(response).get("data"))
+        return self._localize(as_object(self.json_object(response).get("data")))
 
     async def create(
         self, spec: EntitySpec, payload: JsonObject, idempotency_key: str | None
@@ -310,7 +375,7 @@ class ERPNextAdapter(ERPAdapter):
         response = await self.http.request(
             "POST", self._path(spec), json=payload, idempotency_key=idempotency_key
         )
-        return as_object(self.json_object(response).get("data"))
+        return self._localize(as_object(self.json_object(response).get("data")))
 
     async def update(
         self, spec: EntitySpec, key: RecordKey, payload: JsonObject, etag: str | None
@@ -318,8 +383,14 @@ class ERPNextAdapter(ERPAdapter):
         """Update a document."""
         if etag is not None:
             raise self.unsupported("etags")
+        fetched = sorted(_CONTACT_FIELDS.get(spec.path, set()) & payload.keys())
+        if fetched:
+            # ERPNext copies these from the primary Contact on save and drops the sent values.
+            raise self.unsupported(
+                f"updating {', '.join(fetched)} of a {spec.path}; update its primary Contact"
+            )
         response = await self.http.request("PUT", self._record_path(spec, key), json=payload)
-        return as_object(self.json_object(response).get("data"))
+        return self._localize(as_object(self.json_object(response).get("data")))
 
     async def delete(self, spec: EntitySpec, key: RecordKey, etag: str | None) -> None:
         """Delete a document."""
@@ -378,8 +449,12 @@ class ERPNextAdapter(ERPAdapter):
     async def register_webhook(self, registration: WebhookRegistration) -> JsonObject:
         """Create a Webhook document; ``event`` is a doc event such as ``on_update``."""
         spec = self.entities.get(registration.entity)
+        doctype = spec.path if spec else registration.entity
+        digest = hashlib.sha256(registration.url.encode()).hexdigest()[:10]
         payload: JsonObject = {
-            "webhook_doctype": spec.path if spec else registration.entity,
+            # Webhook is named by prompt (ERPNext 16): the client must supply the name.
+            "name": f"{doctype}-{registration.event}-{digest}",
+            "webhook_doctype": doctype,
             "webhook_docevent": registration.event,
             "request_url": registration.url,
             "request_method": "POST",

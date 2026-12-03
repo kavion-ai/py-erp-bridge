@@ -36,7 +36,7 @@ class Protocol(StrEnum):
 
 
 class Evidence(StrEnum):
-    """How well a wire-level detail is backed. No provider has been live-tested."""
+    """How well a wire-level detail is backed. Live runs are logged in docs/status.md."""
 
     #: Read in the vendor's own documentation while writing this release.
     OFFICIAL_DOCS = "official_docs"

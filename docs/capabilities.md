@@ -71,20 +71,20 @@ Provider operations for `execute()`: `call_method`, `cancel`, `submit`.
 
 - List responses omit child tables (items).
 - Submitted documents must be cancelled before they can be deleted.
-- Modification timestamps are in the site's time zone, without an offset.
+- Timestamps are in the site's time zone; set time_zone to filter on aware datetimes (incremental sync).
 
 | Entity | Provider object | Key | Mapped fields | Evidence | Notes |
 |---|---|---|---|---|---|
-| customers | `Customer` | `name` | name, email, phone, tax_id, currency, modified_at* | unconfirmed |  |
-| vendors | `Supplier` | `name` | name, email, phone, tax_id, currency, country, modified_at* | unconfirmed |  |
-| products | `Item` | `name` | sku, name, description, unit, price, category, modified_at* | unconfirmed |  |
-| inventory | `Bin` | `name` | product_id*, location_id*, quantity*, unit*, modified_at* | unconfirmed | stock changes through Stock Entry documents |
-| sales_orders | `Sales Order` | `name` | number*, customer_id, order_date, currency, status*, total*, modified_at* + items | unconfirmed | lists do not include items; get() does |
-| purchase_orders | `Purchase Order` | `name` | number*, vendor_id, order_date, currency, status*, total*, modified_at* + items | unconfirmed | lists do not include items; get() does |
-| invoices | `Sales Invoice` | `name` | number*, customer_id, invoice_date, due_date, currency, status*, total*, balance*, modified_at* + items | unconfirmed | lists do not include items; get() does |
-| payments | `Payment Entry` | `name` | number*, party_id, payment_date, amount, currency, method, reference, modified_at* | unconfirmed | create needs payment_type, party_type and accounts via provider_fields |
-| employees | `Employee` | `name` | number*, name*, first_name, last_name, email, department, title, modified_at* | unconfirmed |  |
-| financial_records | `GL Entry` | `name` | number*, account_id*, posting_date*, debit*, credit*, currency*, description*, modified_at* | unconfirmed | write Journal Entry documents through a custom entity |
+| customers | `Customer` | `name` | name, email, phone, tax_id, currency, modified_at* | official_docs | email and phone come from the primary Contact and are written on create only |
+| vendors | `Supplier` | `name` | name, email, phone, tax_id, currency, country, modified_at* | official_docs | email and phone come from the primary Contact and are written on create only |
+| products | `Item` | `name` | sku, name, description, unit, price, category, modified_at* | official_docs |  |
+| inventory | `Bin` | `name` | product_id*, location_id*, quantity*, unit*, modified_at* | official_docs | stock changes through Stock Entry documents |
+| sales_orders | `Sales Order` | `name` | number*, customer_id, order_date, currency, status*, total*, modified_at* + items | official_docs | lists do not include items; get() does |
+| purchase_orders | `Purchase Order` | `name` | number*, vendor_id, order_date, currency, status*, total*, modified_at* + items | official_docs | lists do not include items; get() does |
+| invoices | `Sales Invoice` | `name` | number*, customer_id, invoice_date, due_date, currency, status*, total*, balance*, modified_at* + items | official_docs | lists do not include items; get() does |
+| payments | `Payment Entry` | `name` | number*, party_id, payment_date, amount, currency, method, reference, modified_at* | official_docs | create needs payment_type, party_type and accounts via provider_fields |
+| employees | `Employee` | `name` | number*, name*, first_name, last_name, email, department, title, modified_at* | official_docs |  |
+| financial_records | `GL Entry` | `name` | number*, account_id*, posting_date*, debit*, credit*, currency*, description*, modified_at* | official_docs | write Journal Entry documents through a custom entity |
 
 `*` read-only or not updatable.
 
@@ -300,12 +300,13 @@ Provider operations for `execute()`: `import_voucher`.
 - No server paging: every list reads the whole collection, filters run locally.
 - Vouchers are written with execute('import_voucher').
 - Deletion of masters is not implemented (not documented in the pages reviewed).
+- Creating a master checks first that its name is free, because Tally's import alters an existing master instead of failing.
 - No webhooks.
 
 | Entity | Provider object | Key | Mapped fields | Evidence | Notes |
 |---|---|---|---|---|---|
-| customers | `Ledger` | `NAME` | name, email, phone, region, postal_code, country | official_docs |  |
-| vendors | `Ledger` | `NAME` | name, email, phone, region, postal_code, country | official_docs |  |
+| customers | `Ledger` | `NAME` | name, email, phone, region*, postal_code*, country* | official_docs | region, postal_code and country are read-only; write LEDMAILINGDETAILS.LIST (with APPLICABLEFROM) through provider_fields, which replaces the whole list |
+| vendors | `Ledger` | `NAME` | name, email, phone, region*, postal_code*, country* | official_docs | region, postal_code and country are read-only; write LEDMAILINGDETAILS.LIST (with APPLICABLEFROM) through provider_fields, which replaces the whole list |
 | products | `StockItem` | `NAME` | name, unit, category | official_docs |  |
 | inventory | `StockItem` | `NAME` | product_id*, quantity*, unit* | unconfirmed |  |
 | sales_orders | `Vouchers : VoucherType` | `MASTERID` | number*, order_date*, customer_id* | unconfirmed |  |
