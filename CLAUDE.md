@@ -19,7 +19,7 @@ python -m build && twine check --strict dist/*         # packaging
 
 ## Architecture
 
-Status is alpha: every adapter is tested only against mocked servers, none against a live ERP.
+Status is alpha: every adapter is tested against mocked servers. S/4HANA (sandbox, read only), Odoo, ERPNext and Tally have each been run once against a real system (`docs/status.md`); the rest have not.
 
 Layers (`src/py_erp_bridge/`): `client` (public sync/async clients, tenants) → `core` (adapter contract, query, mapping, bulk, sync, registry) → `providers` (one adapter per ERP) → `transport` (HTTP, OData, XML/SOAP, RFC) with `auth` and `resilience` (retry, circuit breaker, rate limits) applied inside the HTTP transport. `models` holds canonical Pydantic records; `config` validates settings.
 

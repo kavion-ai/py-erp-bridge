@@ -3,8 +3,10 @@
 One typed Python SDK for ten ERP systems: the same calls, models, errors and reliability features,
 whichever ERP is behind them.
 
-> **Status: alpha.** Every adapter is tested against mocked servers; **none has been run against a live
-> ERP**. Some wire details could not be confirmed in vendor documentation and are marked as such in
+> **Status: alpha.** Every adapter is tested against mocked servers. Four have also been run against a
+> real system once: SAP S/4HANA (SAP's API sandbox, read only), Odoo 19, ERPNext 16 and TallyPrime
+> (local instances). **The other six have never been run against a live ERP.** Some wire details could
+> not be confirmed in vendor documentation and are marked as such in
 > [capabilities](docs/capabilities.md). Start in a sandbox. Details: [status](docs/status.md).
 
 ## Features

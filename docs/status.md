@@ -17,6 +17,9 @@
       against SAP's shared API sandbox, Odoo and ERPNext against local Docker instances, and Tally against a local TallyPrime
       (see the log below). Mocks encode the same assumptions as the
       adapters, so passing tests do not prove that a vendor's API behaves that way.
+- [ ] Dynamics 365 Finance & Operations: on 2026-12-03 Microsoft's product page offered Finance and
+      Supply Chain Management only as a demo request, with no self-service trial, so the adapter has
+      not been run. See [the provider guide](providers/dynamics365.md#test-environment).
 - [ ] Entity paths and fields marked `unconfirmed` or `secondary` in [capabilities](capabilities.md)
 - [ ] Wire formats of Sage Intacct (site refused access), Infor M3 (no official page found), Oracle Fusion
       (reference not readable); S/4HANA writes, CSRF handling and `$batch` (the sandbox is read-only)

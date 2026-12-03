@@ -13,6 +13,20 @@ other entities, are unconfirmed.
 
 Menu paths below can differ between releases; the vendor's documentation is authoritative.
 
+## Test environment
+
+On 2026-12-03 Microsoft's product page offered Dynamics 365 Finance and Supply Chain Management
+only through *Request a demo*; there was no self-service trial. Options:
+
+- A sandbox (tier 2) environment from your organization or a Microsoft partner. This is the
+  reliable route.
+- The *Project Operations* free trial. It is not confirmed to include Finance & Operations: if the
+  environment URL ends in `operations.dynamics.com` this adapter applies; if you only get a
+  `crm.dynamics.com` URL it is Dataverse, which this adapter does not cover.
+
+Start with `execute('list_entities')` and compare the collection names and fields with
+[capabilities](../capabilities.md) before writing anything.
+
 ## Enable API access and create the integration
 
 Register an application in Microsoft Entra ID with the *Dynamics ERP* API. In Finance & Operations open *System administration > Setup > Microsoft Entra applications* and map its client id to a dedicated user.

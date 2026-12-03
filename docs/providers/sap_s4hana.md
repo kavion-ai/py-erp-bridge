@@ -1,6 +1,7 @@
 # SAP S/4HANA
 
-Provider name: `sap_s4hana`. Status: tested against mocks only, **not against a live system**.
+Provider name: `sap_s4hana`. Status: tested against mocks, and read-only against SAP's API sandbox
+([status](../status.md)); writes have not been run against a live system.
 Entities, fields, evidence and limitations: [capabilities](../capabilities.md). Runnable code:
 [`examples/sap_s4hana.py`](../../examples/sap_s4hana.py).
 

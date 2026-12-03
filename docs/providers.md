@@ -15,6 +15,7 @@
 
 Operations, fields and limitations per provider: [capabilities](capabilities.md).
 
-Every adapter is tested against mocked servers. None has been run against a live system, so start
-in a sandbox: run `test_connection()`, read a few records, and compare `record.raw` with the mapped
+Every adapter is tested against mocked servers. S/4HANA (read only), Odoo, ERPNext and Tally have
+also been run once against a real system ([status](status.md)); the others have not. Either way,
+start in a sandbox: run `test_connection()`, read a few records, and compare `record.raw` with the mapped
 fields. Correct differences with `entity_overrides`; see [mapping](mapping.md).
