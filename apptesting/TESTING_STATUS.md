@@ -15,11 +15,11 @@ Legend: ✅ test hua aur pass | ❌ fail / bug mila | ⏳ baaki hai | 🚫 free 
 | ERPNext | ✅ | Local Docker, ERPNext 16.61 | 15/15 pass (read + write), 3 bug mile aur fix kiye |
 | Tally | ✅ | TallyPrime Educational mode (free, Windows) | 16/16 pass, 4 bug fix |
 | Dynamics 365 | ⏳ | F&O 30 din ka trial + Entra app | Guide + script ready, run baaki |
-| SAP ECC | 🚫 | Koi free sandbox nahi; RFC SDK ke liye SAP S-user chahiye | Sirf mock tests (27 pass) |
-| NetSuite | 🚫 | Free option nahi | Sirf mock tests |
-| Oracle Fusion | 🚫 | Free option nahi | Sirf mock tests |
-| Sage Intacct | 🚫 | Free option nahi | Sirf mock tests |
-| Infor | 🚫 | Free option nahi | Sirf mock tests |
+| SAP ECC | 🚫 | Koi free sandbox nahi; RFC SDK ke liye SAP S-user chahiye | Mock tests; guide ready ([sap_ecc](sap_ecc/SAP_ECC_TESTING_GUIDE.md)) |
+| NetSuite | 🚫 | Free option nahi (company sandbox / SDN) | Mock tests; guide ready ([netsuite](netsuite/NETSUITE_TESTING_GUIDE.md)) |
+| Oracle Fusion | 🚫 | Free option nahi (company test pod) | Mock tests; guide ready ([oracle_fusion](oracle_fusion/ORACLE_FUSION_TESTING_GUIDE.md)) |
+| Sage Intacct | 🚫 | Free option nahi (company sandbox / partner program) | Mock tests; guide ready ([sage_intacct](sage_intacct/SAGE_INTACCT_TESTING_GUIDE.md)) |
+| Infor | 🚫 | Free option nahi (company TST tenant) | Mock tests; guide ready ([infor](infor/INFOR_TESTING_GUIDE.md)) |
 
 ---
 
@@ -183,6 +183,20 @@ Guide: [dynamics365/D365_TESTING_GUIDE.md](dynamics365/D365_TESTING_GUIDE.md) ·
 
 - [x] Mock tests: `pytest -k ecc` → 27 pass
 - [ ] Real test: company ka ECC dev/QA system + RFC SDK (S-user) chahiye
+- [x] Guide: [sap_ecc/SAP_ECC_TESTING_GUIDE.md](sap_ecc/SAP_ECC_TESTING_GUIDE.md)
+
+## 7. NetSuite, Oracle Fusion, Sage Intacct, Infor — 🚫 (sirf mock)
+
+Free system nahi. Company / partner ka sandbox mile to:
+
+- [x] Guides: [netsuite](netsuite/NETSUITE_TESTING_GUIDE.md) ·
+      [oracle_fusion](oracle_fusion/ORACLE_FUSION_TESTING_GUIDE.md) ·
+      [sage_intacct](sage_intacct/SAGE_INTACCT_TESTING_GUIDE.md) · [infor](infor/INFOR_TESTING_GUIDE.md)
+- [x] Common **read-only** smoke test (kuch nahi likhta):
+      [common/readonly_smoke_test.py](common/readonly_smoke_test.py) `<provider>` — connection, har
+      entity ki list + mapped fields check, get by id, errors, filters, async
+- [ ] Sandbox access
+- [ ] Live read run, phir write script
 
 ---
 
